@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com https://raw.githubusercontent.com https://*.trycloudflare.com https://*.serveousercontent.com https://*.serveo.net; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#0c0d10">
+<title>ทางเข้า</title>
+<style>
+body{background:#0c0d10;color:#f1f3f6;font:17px -apple-system,system-ui,sans-serif;margin:0;padding:28px 22px;line-height:1.6}
+h2{margin:0 0 6px;font-size:22px}
+.m{color:#9aa3ad;font-size:14px}
+.row{display:flex;align-items:center;gap:10px;margin:10px 0;padding:12px 14px;border-radius:12px;background:#171a20}
+.row b{flex:1;font-weight:600}
+.dot{width:10px;height:10px;border-radius:50%;background:#555}
+.ok .dot{background:#3ecf8e}.bad .dot{background:#e5484d}
+a.go{color:#0c0d10;background:#f1f3f6;border-radius:9px;padding:6px 12px;text-decoration:none;font-size:15px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<h2>🚪 ทางเข้าแผงสั่งงาน AI</h2>
+<p id="s">กำลังหาทางเข้าที่เปิดได้…</p>
+<div id="list"></div>
+<p class="m" id="d"></p>
+<script>
+'use strict';
+const OWNER = 'Jom-San', REPO = 'door', BR = 'ptr';
+const NAMES = {cf: 'ทางหลัก (Cloudflare)', sv: 'ทางสำรอง (serveo)'};
+const $ = id => document.getElementById(id);
+const te = new TextEncoder();
+const qs = new URLSearchParams(location.search);
+
+function unb64(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+  return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+}
+function cat(a, b) { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; }
+function u32(i) { return new Uint8Array([i >>> 24 & 255, i >>> 16 & 255, i >>> 8 & 255, i & 255]); }
+async function hk(raw) { return crypto.subtle.importKey('raw', raw, {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']); }
+async function mac(k, d) { return new Uint8Array(await crypto.subtle.sign('HMAC', k, d)); }
+async function unseal(dk, p) {
+  const root = await hk(dk);
+  const ke = await hk(await mac(root, te.encode('enc'))), km = await hk(await mac(root, te.encode('mac')));
+  const n = unb64(p.n), c = unb64(p.c), m = unb64(p.m);
+  const t = await mac(km, cat(n, c));
+  let diff = t.length ^ m.length; for (let i = 0; i < t.length && i < m.length; i++) diff |= t[i] ^ m[i];
+  if (diff) throw new Error('tag');
+  const out = new Uint8Array(c.length);
+  for (let i = 0; i * 32 < c.length; i++) {
+    const blk = await mac(ke, cat(n, u32(i)));
+    for (let j = 0; j < 32 && i * 32 + j < c.length; j++) out[i * 32 + j] = c[i * 32 + j] ^ blk[j];
+  }
+  return JSON.parse(new TextDecoder().decode(out));
+}
+
+async function getPtr() {
+  const t = Date.now();
+  const srcs = [
+    [`https://api.github.com/repos/${OWNER}/${REPO}/contents/p.json?ref=${BR}&t=${t}`, {Accept: 'application/vnd.github.raw+json'}],
+    [`https://raw.githubusercontent.com/${OWNER}/${REPO}/${BR}/p.json?t=${t}`, {}],
+  ];
+  for (const [u, h] of srcs) {
+    try { const r = await fetch(u, {cache: 'no-store', headers: h}); if (r.ok) return await r.json(); } catch (e) {}
+  }
+  throw new Error('ptr');
+}
+
+async function alive(c) {
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 9000);
+  try {
+    const r = await fetch(c.u + '/ping' + (c.q ? '?' + c.q : ''), {cache: 'no-store', signal: ctl.signal, credentials: 'omit'});
+    return r.ok && (await r.text()).trim() === 'sati-ok';
+  } catch (e) { return false; } finally { clearTimeout(tm); }
+}
+
+function target(c) { return c.u + '/panel/?' + (c.q ? c.q + '&' : '') + 'k=' + encodeURIComponent(c.k); }
+
+function draw(cands, st) {
+  const L = $('list'); L.textContent = '';
+  for (const c of cands) {
+    const row = document.createElement('div');
+    row.className = 'row ' + (st[c.n] === true ? 'ok' : st[c.n] === false ? 'bad' : '');
+    const dot = document.createElement('span'); dot.className = 'dot';
+    const b = document.createElement('b'); b.textContent = NAMES[c.n] || c.n;
+    const a = document.createElement('a'); a.className = 'go'; a.textContent = 'เข้าทางนี้'; a.href = target(c); a.rel = 'noreferrer';
+    row.append(dot, b, a); L.append(row);
+  }
+}
+
+let tries = 0;
+async function run() {
+  // กุญแจมากับ # ครั้งแรก → จำไว้ในเครื่องนี้ แล้วลบออกจากแถบที่อยู่
+  if (location.hash.length > 20) {
+    localStorage.setItem('dk', location.hash.slice(1));
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  const dks = localStorage.getItem('dk');
+  if (!dks) { $('s').textContent = '🔒 เครื่องนี้ยังไม่มีกุญแจ · เปิดลิงก์ประตูที่ Hermes ส่งทาง WhatsApp หนึ่งครั้ง แล้วเครื่องนี้จะจำไว้'; return; }
+  if (qs.get('from')) $('s').textContent = 'ลิงก์เดิมหลุด · กำลังหาทางเข้าใหม่…';
+  let p;
+  try { p = await unseal(unb64(dks), await getPtr()); }
+  catch (e) {
+    $('s').textContent = e.message === 'tag' ? '🔒 กุญแจในเครื่องนี้ไม่ตรง · เปิดลิงก์ประตูล่าสุดจาก WhatsApp อีกครั้ง'
+                                            : 'ยังอ่านรายการทางเข้าไม่ได้ (เน็ตหรือ GitHub) · ลองใหม่อัตโนมัติ…';
+    if (e.message !== 'tag') setTimeout(run, 8000);
+    return;
+  }
+  let cands = p.c || [];
+  const via = qs.get('via'); if (via) cands = cands.filter(c => c.n === via);
+  const st = {}; draw(cands, st);
+  const age = Math.round((Date.now() / 1000 - p.t) / 60);
+  $('d').textContent = 'รายการทางเข้าอัปเดตเมื่อ ' + (age < 1 ? 'ไม่ถึงนาทีก่อน' : age + ' นาทีก่อน') + ' · ลองแล้ว ' + (tries + 1) + ' รอบ';
+  const res = await Promise.all(cands.map(alive));
+  cands.forEach((c, i) => st[c.n] = res[i]); draw(cands, st);
+  const i = res.indexOf(true);
+  if (i >= 0) {
+    $('s').textContent = 'เจอทางเข้าแล้ว: ' + (NAMES[cands[i].n] || cands[i].n) + ' · กำลังเข้า…';
+    localStorage.setItem('last', cands[i].n);
+    location.replace(target(cands[i]));
+    return;
+  }
+  tries++;
+  $('s').textContent = 'ทางเข้ายังไม่ตอบ (เครื่อง Mac อาจกำลังต่อเน็ตใหม่) · ลองใหม่ทุก 10 วิ…';
+  setTimeout(run, 10000);
+}
+run();
+</script>
+</body>
+</html>

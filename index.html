@@ -71,7 +71,8 @@ async function getPtr() {
 async function alive(c) {
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 9000);
   try {
-    const r = await fetch(c.u + '/ping' + (c.q ? '?' + c.q : ''), {cache: 'no-store', signal: ctl.signal, credentials: 'omit'});
+    // ไม่ใส่ ?serveo-skip-browser-warning ที่ /ping: serveo จะตอบ 302 ตั้งคุกกี้ (ไม่มี CORS) · fetch ธรรมดาไม่โดนหน้าคำเตือนอยู่แล้ว
+    const r = await fetch(c.u + '/ping', {cache: 'no-store', signal: ctl.signal, credentials: 'omit'});
     return r.ok && (await r.text()).trim() === 'sati-ok';
   } catch (e) { return false; } finally { clearTimeout(tm); }
 }

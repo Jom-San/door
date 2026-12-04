@@ -93,11 +93,8 @@ function draw(cands, st) {
 
 let tries = 0;
 async function run() {
-  // กุญแจมากับ # ครั้งแรก → จำไว้ในเครื่องนี้ แล้วลบออกจากแถบที่อยู่
-  if (location.hash.length > 20) {
-    localStorage.setItem('dk', location.hash.slice(1));
-    history.replaceState(null, '', location.pathname + location.search);
-  }
+  // กุญแจมากับ # (เบราว์เซอร์ไม่ส่ง # ให้ GitHub) → จำไว้ในเครื่องนี้ด้วย · คง # ไว้ในแถบที่อยู่ ให้บันทึกบุ๊กมาร์ก/หน้าจอโฮมแล้วใช้ได้แม้ Safari ล้างที่เก็บ
+  if (location.hash.length > 20) localStorage.setItem('dk', location.hash.slice(1));
   const dks = localStorage.getItem('dk');
   if (!dks) { $('s').textContent = '🔒 เครื่องนี้ยังไม่มีกุญแจ · เปิดลิงก์ประตูที่ Hermes ส่งทาง WhatsApp หนึ่งครั้ง แล้วเครื่องนี้จะจำไว้'; return; }
   if (qs.get('from')) $('s').textContent = 'ลิงก์เดิมหลุด · กำลังหาทางเข้าใหม่…';

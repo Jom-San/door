@@ -240,8 +240,15 @@ async function run() {
     'รายการทางเข้าอัปเดตเมื่อ ' + (rounded < 1 ? 'ไม่ถึงนาทีก่อน' : rounded + ' นาทีก่อน');
   $('d').textContent = updated + ' · ลองแล้ว ' + (tries + 1) + ' รอบ';
   let pending = cands.length, answered = false;
+  // ทางสำรอง 2 มีหน้าเตือนให้กดเข้าต่อ → ใช้ก็ต่อเมื่อทางอื่นเข้าไม่ได้หมดแล้ว (เน็ตที่ทำงาน)
+  let othersFailed = () => {};
+  const othersDone = new Promise(r => { othersFailed = r; });
+  let othersLeft = cands.filter(c => c.n !== 'pg').length;
+  if (!othersLeft) othersFailed();
   const winner = await firstSuccess(cands.map(async (c, i) => {
     const ok = await alive(c);
+    if (c.n !== 'pg' && !ok && --othersLeft === 0) othersFailed();
+    if (c.n === 'pg' && ok) await othersDone;
     pending--;
     update[i](ok);
     if (!ok) {

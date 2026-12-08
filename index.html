@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com https://raw.githubusercontent.com https://*.trycloudflare.com https://*.serveousercontent.com https://*.serveo.net; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com https://raw.githubusercontent.com https://*.trycloudflare.com https://*.serveousercontent.com https://*.serveo.net https://*.lhr.life; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#0c0d10">
 <title>ทางเข้า</title>
 <style>
@@ -13,11 +13,11 @@ body{background:#0c0d10;color:#f1f3f6;font:17px -apple-system,system-ui,sans-ser
 h2{margin:0 0 6px;font-size:22px}
 .m{color:#9aa3ad;font-size:14px}
 .row{display:flex;align-items:center;gap:10px;margin:10px 0;padding:12px 14px;border-radius:12px;background:#171a20}
-.row b{flex:1;font-weight:600}
-.dot{width:10px;height:10px;border-radius:50%;background:#555}
+.row .name{flex:1;min-width:0;overflow-wrap:anywhere}
+.row b{font-weight:600}
+.dot{flex:none;width:10px;height:10px;border-radius:50%;background:#555}
 .ok .dot{background:#3ecf8e}.bad .dot{background:#e5484d}
-a.go{color:#0c0d10;background:#f1f3f6;border-radius:9px;padding:6px 12px;text-decoration:none;font-size:15px}
-.hide{display:none}
+button.go{color:#0c0d10;background:#f1f3f6;border:0;border-radius:9px;padding:6px 12px;font:inherit;font-size:15px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -28,7 +28,8 @@ a.go{color:#0c0d10;background:#f1f3f6;border-radius:9px;padding:6px 12px;text-de
 <script>
 'use strict';
 const OWNER = 'Jom-San', REPO = 'door', BR = 'ptr';
-const NAMES = {cf: 'ทางหลัก (Cloudflare)', sv: 'ทางสำรอง (serveo)'};
+const NAMES = {cf: 'ทางหลัก (Cloudflare)', sv: 'ทางสำรอง 1 (serveo)', lr: 'ทางสำรอง 2 (localhost.run)'};
+const routeName = n => Object.prototype.hasOwnProperty.call(NAMES, n) ? NAMES[n] : n;
 const $ = id => document.getElementById(id);
 const te = new TextEncoder();
 const qs = new URLSearchParams(location.search);
@@ -63,13 +64,16 @@ async function getPtr() {
     [`https://raw.githubusercontent.com/${OWNER}/${REPO}/${BR}/p.json?t=${t}`, {}],
   ];
   for (const [u, h] of srcs) {
-    try { const r = await fetch(u, {cache: 'no-store', headers: h}); if (r.ok) return await r.json(); } catch (e) {}
+    try {
+      const r = await fetch(u, {cache: 'no-store', headers: h});
+      if (r.ok) return {sealed: await r.json(), modified: Date.parse(r.headers.get('Last-Modified')) / 1000};
+    } catch (e) {}
   }
   throw new Error('ptr');
 }
 
 async function alive(c) {
-  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 9000);
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 8000);
   try {
     // ไม่ใส่ ?serveo-skip-browser-warning ที่ /ping: serveo จะตอบ 302 ตั้งคุกกี้ (ไม่มี CORS) · fetch ธรรมดาไม่โดนหน้าคำเตือนอยู่แล้ว
     const r = await fetch(c.u + '/ping', {cache: 'no-store', signal: ctl.signal, credentials: 'omit'});
@@ -79,27 +83,62 @@ async function alive(c) {
 
 function target(c) { return c.u + '/panel/?' + (c.q ? c.q + '&' : '') + 'k=' + encodeURIComponent(c.k); }
 
-function draw(cands, st) {
+function minutesSince(t) {
+  return Number.isFinite(t) && t > 0 ? Math.max(0, (Date.now() / 1000 - t) / 60) : null;
+}
+
+function unavailableMessage(age) {
+  if (age === null) return 'ยังเข้าทางเหล่านี้ไม่ได้ และไม่ทราบว่า Mac ยังส่งรายการอยู่หรือไม่ · ลองเปิดด้วยเน็ตมือถือ/ฮอตสปอต';
+  if (age <= 45) return 'Mac ยังทำงานอยู่ แต่เครือข่ายที่ใช้อยู่ตอนนี้เข้าทางเหล่านี้ไม่ได้ (เช่นเน็ตที่ทำงานบล็อก) · ลองเปิดด้วยเน็ตมือถือ/ฮอตสปอต';
+  return 'Mac หยุดส่งรายการทางเข้ามา ' + Math.round(age) + ' นาที (เครื่องอาจปิด/หลับ หรือเน็ตบ้านหลุด) · ต้องมีคนที่บ้านดูเครื่อง';
+}
+
+function firstSuccess(promises) {
+  return new Promise((resolve, reject) => {
+    let remaining = promises.length;
+    if (!remaining) { reject(new Error('no routes')); return; }
+    promises.forEach(promise => {
+      Promise.resolve(promise).then(resolve, error => {
+        if (--remaining === 0) reject(error);
+      });
+    });
+  });
+}
+
+function draw(cands) {
   const L = $('list'); L.textContent = '';
-  for (const c of cands) {
-    const row = document.createElement('div');
-    row.className = 'row ' + (st[c.n] === true ? 'ok' : st[c.n] === false ? 'bad' : '');
+  return cands.map(c => {
+    const row = document.createElement('div'); row.className = 'row';
     const dot = document.createElement('span'); dot.className = 'dot';
-    const b = document.createElement('b'); b.textContent = NAMES[c.n] || c.n;
-    const a = document.createElement('a'); a.className = 'go'; a.textContent = 'เข้าทางนี้'; a.href = target(c); a.rel = 'noreferrer';
-    row.append(dot, b, a); L.append(row);
-  }
+    const name = document.createElement('div'); name.className = 'name';
+    const b = document.createElement('b'); b.textContent = routeName(c.n);
+    const state = document.createElement('div'); state.className = 'm'; state.textContent = 'กำลังตรวจ…';
+    const go = document.createElement('button'); go.type = 'button'; go.className = 'go'; go.textContent = 'เข้าทางนี้';
+    go.addEventListener('click', () => location.assign(target(c)));
+    name.append(b, state); row.append(dot, name, go); L.append(row);
+    return ok => {
+      row.className = ok ? 'row ok' : 'row bad';
+      state.textContent = ok ? 'ตอบ' : 'ไม่ตอบ';
+    };
+  });
 }
 
 let tries = 0;
 async function run() {
   // กุญแจมากับ # (เบราว์เซอร์ไม่ส่ง # ให้ GitHub) → จำไว้ในเครื่องนี้ด้วย · คง # ไว้ในแถบที่อยู่ ให้บันทึกบุ๊กมาร์ก/หน้าจอโฮมแล้วใช้ได้แม้ Safari ล้างที่เก็บ
-  if (location.hash.length > 20) localStorage.setItem('dk', location.hash.slice(1));
-  const dks = localStorage.getItem('dk');
+  let dks = location.hash.length > 20 ? location.hash.slice(1) : null;
+  try {
+    if (dks) localStorage.setItem('dk', dks);
+    else dks = localStorage.getItem('dk');
+  } catch (e) {}
   if (!dks) { $('s').textContent = '🔒 เครื่องนี้ยังไม่มีกุญแจ · เปิดลิงก์ประตูที่ Hermes ส่งทาง WhatsApp หนึ่งครั้ง แล้วเครื่องนี้จะจำไว้'; return; }
   if (qs.get('from')) $('s').textContent = 'ลิงก์เดิมหลุด · กำลังหาทางเข้าใหม่…';
-  let p;
-  try { p = await unseal(unb64(dks), await getPtr()); }
+  let p, modified;
+  try {
+    const ptr = await getPtr();
+    p = await unseal(unb64(dks), ptr.sealed);
+    modified = ptr.modified;
+  }
   catch (e) {
     $('s').textContent = e.message === 'tag' ? '🔒 กุญแจในเครื่องนี้ไม่ตรง · เปิดลิงก์ประตูล่าสุดจาก WhatsApp อีกครั้ง'
                                             : 'ยังอ่านรายการทางเข้าไม่ได้ (เน็ตหรือ GitHub) · ลองใหม่อัตโนมัติ…';
@@ -107,21 +146,34 @@ async function run() {
     return;
   }
   let cands = p.c || [];
-  const via = qs.get('via'); if (via) cands = cands.filter(c => c.n === via);
-  const st = {}; draw(cands, st);
-  const age = Math.round((Date.now() / 1000 - p.t) / 60);
-  $('d').textContent = 'รายการทางเข้าอัปเดตเมื่อ ' + (age < 1 ? 'ไม่ถึงนาทีก่อน' : age + ' นาทีก่อน') + ' · ลองแล้ว ' + (tries + 1) + ' รอบ';
-  const res = await Promise.all(cands.map(alive));
-  cands.forEach((c, i) => st[c.n] = res[i]); draw(cands, st);
-  const i = res.indexOf(true);
-  if (i >= 0) {
-    $('s').textContent = 'เจอทางเข้าแล้ว: ' + (NAMES[cands[i].n] || cands[i].n) + ' · กำลังเข้า…';
-    localStorage.setItem('last', cands[i].n);
-    location.replace(target(cands[i]));
+  const via = qs.get('via');
+  if (via) {
+    const matching = cands.filter(c => c.n === via);
+    if (matching.length) cands = matching;
+  }
+  const update = draw(cands);
+  // รายการเก่าไม่มี t: ใช้เวลาแก้ไฟล์แทน
+  const publishedAge = minutesSince(p.t);
+  const age = publishedAge === null ? minutesSince(modified) : publishedAge;
+  const rounded = Math.round(age);
+  const updated = age === null ? 'รายการทางเข้า: ไม่ทราบเวลาอัปเดต' :
+    'รายการทางเข้าอัปเดตเมื่อ ' + (rounded < 1 ? 'ไม่ถึงนาทีก่อน' : rounded + ' นาทีก่อน');
+  $('d').textContent = updated + ' · ลองแล้ว ' + (tries + 1) + ' รอบ';
+  const winner = await firstSuccess(cands.map(async (c, i) => {
+    const ok = await alive(c);
+    update[i](ok);
+    if (!ok) throw new Error('ping');
+    return c;
+  })).catch(() => null);
+  if (winner) {
+    $('s').textContent = 'เจอทางเข้าแล้ว: ' + routeName(winner.n) + ' · กำลังเข้า…';
+    try { localStorage.setItem('last', winner.n); } catch (e) {}
+    location.replace(target(winner));
     return;
   }
   tries++;
-  $('s').textContent = 'ทางเข้ายังไม่ตอบ (เครื่อง Mac อาจกำลังต่อเน็ตใหม่) · ลองใหม่ทุก 10 วิ…';
+  const message = cands.length ? unavailableMessage(age) : 'Mac ยังไม่มีทางเข้าเปิดอยู่ตอนนี้';
+  $('s').textContent = message + ' · ลองใหม่ทุก 10 วิ…';
   setTimeout(run, 10000);
 }
 run();

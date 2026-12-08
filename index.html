@@ -5,8 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com https://raw.githubusercontent.com https://*.trycloudflare.com https://*.serveousercontent.com https://*.serveo.net https://*.lhr.life https://*.free.pinggy.net https://*.pinggy-free.link https://*.pinggy.link; img-src https://github.com https://www.google.com https://www.cloudflare.com https://localhost.run https://pinggy.io https://tailscale.com https://ngrok.com https://script.google.com https://www.gstatic.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com https://raw.githubusercontent.com https://*.trycloudflare.com https://*.serveousercontent.com https://*.serveo.net https://*.lhr.life https://*.free.pinggy.net https://*.pinggy-free.link https://*.pinggy.link; manifest-src 'self'; img-src 'self' https://github.com https://www.google.com https://www.cloudflare.com https://localhost.run https://pinggy.io https://tailscale.com https://ngrok.com https://script.google.com https://www.gstatic.com; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#0c0d10">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="สั่งงาน AI">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>ทางเข้า</title>
 <style>
 body{background:#0c0d10;color:#f1f3f6;font:17px -apple-system,system-ui,sans-serif;margin:0;padding:28px 22px;line-height:1.6}
@@ -15,6 +22,7 @@ h2{margin:0 0 6px;font-size:22px}
 .row{display:flex;align-items:center;gap:10px;margin:10px 0;padding:12px 14px;border-radius:12px;background:#171a20}
 .row .name{flex:1;min-width:0;overflow-wrap:anywhere}
 .row b{font-weight:600}
+[hidden]{display:none!important}
 .dot{flex:none;width:10px;height:10px;border-radius:50%;background:#555}
 .ok .dot{background:#3ecf8e}.bad .dot{background:#e5484d}
 button.go{color:#0c0d10;background:#f1f3f6;border:0;border-radius:9px;padding:6px 12px;font:inherit;font-size:15px;cursor:pointer}
@@ -25,6 +33,11 @@ button.go{color:#0c0d10;background:#f1f3f6;border:0;border-radius:9px;padding:6p
 <body>
 <h2>🚪 ทางเข้าแผงสั่งงาน AI</h2>
 <p id="s">กำลังหาทางเข้าที่เปิดได้…</p>
+<div id="keybox" hidden>
+  <p class="m">วางลิงก์ประตูที่ Hermes ส่งทาง WhatsApp ลงช่องนี้ครั้งเดียว แล้วเครื่องนี้จะจำไว้</p>
+  <input id="keyin" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%;box-sizing:border-box;padding:10px;border-radius:9px;border:0;font:inherit;font-size:15px">
+  <p><button class="go" id="keygo" type="button">ใช้ลิงก์นี้</button></p>
+</div>
 <div id="list"></div>
 <p class="m" id="d"></p>
 <section class="m" id="probe" hidden>
@@ -175,6 +188,21 @@ function draw(cands, age) {
   });
 }
 
+// รับได้ทั้งลิงก์เต็ม (มี #) และกุญแจล้วน · ไม่แสดงกุญแจกลับบนจอ
+function askKey() {
+  $('keybox').hidden = false;
+  $('keygo').onclick = () => {
+    const v = ($('keyin').value || '').trim();
+    const k = v.indexOf('#') >= 0 ? v.slice(v.indexOf('#') + 1) : v;
+    if (k.length <= 20) { $('s').textContent = 'ลิงก์นี้ไม่มีกุญแจ · คัดลอกลิงก์ประตูจาก WhatsApp ทั้งบรรทัด'; return; }
+    try { localStorage.setItem('dk', k); } catch (e) {}
+    $('keyin').value = '';
+    $('keybox').hidden = true;
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    run();
+  };
+}
+
 let tries = 0;
 async function run() {
   // กุญแจมากับ # (เบราว์เซอร์ไม่ส่ง # ให้ GitHub) → จำไว้ในเครื่องนี้ด้วย · คง # ไว้ในแถบที่อยู่ ให้บันทึกบุ๊กมาร์ก/หน้าจอโฮมแล้วใช้ได้แม้ Safari ล้างที่เก็บ
@@ -183,7 +211,7 @@ async function run() {
     if (dks) localStorage.setItem('dk', dks);
     else dks = localStorage.getItem('dk');
   } catch (e) {}
-  if (!dks) { $('s').textContent = '🔒 เครื่องนี้ยังไม่มีกุญแจ · เปิดลิงก์ประตูที่ Hermes ส่งทาง WhatsApp หนึ่งครั้ง แล้วเครื่องนี้จะจำไว้'; return; }
+  if (!dks) { $('s').textContent = '🔒 เครื่องนี้ยังไม่มีกุญแจ'; askKey(); return; }
   $('s').textContent = qs.get('from') ? 'ลิงก์เดิมหลุด · กำลังหาทางเข้าใหม่…' : 'กำลังหาทางเข้าที่เปิดได้…';
   let p, modified;
   try {
@@ -194,7 +222,7 @@ async function run() {
   catch (e) {
     $('s').textContent = e.message === 'tag' ? '🔒 กุญแจในเครื่องนี้ไม่ตรง · เปิดลิงก์ประตูล่าสุดจาก WhatsApp อีกครั้ง'
                                             : 'ยังอ่านรายการทางเข้าไม่ได้ (เน็ตหรือ GitHub) · ลองใหม่อัตโนมัติ…';
-    if (e.message !== 'tag') setTimeout(run, 8000);
+    if (e.message !== 'tag') setTimeout(run, 8000); else askKey();
     return;
   }
   let cands = p.c || [];
@@ -235,8 +263,11 @@ async function run() {
   const message = cands.length ? unavailableMessage(age) : 'Mac ยังไม่มีทางเข้าเปิดอยู่ตอนนี้';
   $('s').textContent = message + ' · ลองใหม่ทุก 10 วิ…';
   if (cands.length) showProbes();
+  // หน้านี้เปิดค้างนาน (แอปบนจอ/แท็บค้าง) → โหลดหน้าใหม่ทุก 15 นาทีระหว่างเข้าไม่ได้ ให้ได้โค้ดหน้าทางเข้ารุ่นล่าสุด
+  if (Date.now() - LOADED > 15 * 60 * 1000) { location.reload(); return; }
   setTimeout(run, 10000);
 }
+const LOADED = Date.now();
 run();
 </script>
 </body>

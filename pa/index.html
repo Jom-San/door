@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com https://raw.githubusercontent.com https://*.trycloudflare.com; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#eaf7f3">
+<meta property="og:title" content="สติ · ของคุณพ่อ">
+<title>สติ · ของคุณพ่อ</title>
+<style>
+body{background:#f3faf8;color:#21403b;font:22px/1.6 -apple-system,"Sukhumvit Set",system-ui,sans-serif;margin:0;padding:32px 20px;text-align:center}
+main{max-width:28rem;margin:auto}.face{font-size:60px;line-height:1.2}
+h1{margin:10px 0;font-size:clamp(28px,7vw,40px);line-height:1.3}.m{color:#355e55;font-size:19px}
+label{display:block;font-weight:600}
+input{box-sizing:border-box;max-width:100%;font:inherit;font-size:30px;letter-spacing:8px;text-align:center;width:240px;padding:9px;border:2px solid #477b71;border-radius:14px;margin:10px 0 12px;background:#fff;color:#21403b}
+button{font:inherit;font-weight:600;background:#216253;color:#fff;border:0;border-radius:14px;min-height:56px;width:min(240px,100%);padding:8px 16px;cursor:pointer}
+:focus-visible{outline:3px solid #3448aa;outline-offset:4px}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<div class="face" aria-hidden="true">🚪</div>
+<h1>สติ · ของคุณพ่อ</h1>
+<p id="s" role="status">กำลังเปิดประตู…</p>
+<div id="pin" hidden>
+  <label for="pi">ใส่รหัส 6 หลัก</label>
+  <input id="pi" type="password" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-describedby="pin-note"><br>
+  <button id="go" type="button">เข้าใช้</button>
+  <p class="m" id="pin-note">ใส่ครั้งเดียว เบราว์เซอร์นี้จะจำรหัสไว้</p>
+</div>
+<p class="m" id="d"></p>
+</main>
+<script>
+'use strict';
+const OWNER = 'Jom-San', REPO = 'door', BR = 'ptr', PTR = 'p.json';
+const DK = 'pa:door-key', PIN = 'pa:pin';
+const keyPattern = /^[A-Za-z0-9_-]{43}$/;
+const $ = id => document.getElementById(id);
+const te = new TextEncoder();
+const memory = new Map();
+function get(key) { try { return localStorage.getItem(key) ?? memory.get(key); } catch (_) { return memory.get(key); } }
+function set(key, value) { memory.set(key, value); try { localStorage.setItem(key, value); } catch (_) {} }
+function forget(key) { memory.delete(key); try { localStorage.removeItem(key); } catch (_) {} }
+function unb64(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); }
+function cat(a, b) { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; }
+function u32(i) { return new Uint8Array([i >>> 24 & 255, i >>> 16 & 255, i >>> 8 & 255, i & 255]); }
+async function hk(raw) { return crypto.subtle.importKey('raw', raw, {name:'HMAC', hash:'SHA-256'}, false, ['sign']); }
+async function mac(k, d) { return new Uint8Array(await crypto.subtle.sign('HMAC', k, d)); }
+async function unseal(dk, p) {
+  const root = await hk(dk);
+  const ke = await hk(await mac(root, te.encode('enc'))), km = await hk(await mac(root, te.encode('mac')));
+  const n = unb64(p.n), c = unb64(p.c), m = unb64(p.m);
+  const t = await mac(km, cat(n, c));
+  let diff = t.length ^ m.length; for (let i = 0; i < t.length && i < m.length; i++) diff |= t[i] ^ m[i];
+  if (diff) throw new Error('tag');
+  const out = new Uint8Array(c.length);
+  for (let i = 0; i * 32 < c.length; i++) { const blk = await mac(ke, cat(n, u32(i))); for (let j = 0; j < 32 && i * 32 + j < c.length; j++) out[i * 32 + j] = c[i * 32 + j] ^ blk[j]; }
+  return JSON.parse(new TextDecoder().decode(out));
+}
+async function getPtr(dk) {
+  const t = Date.now();
+  let badTag = false;
+  for (const [u, h] of [[`https://api.github.com/repos/${OWNER}/${REPO}/contents/${PTR}?ref=${BR}&t=${t}`, {Accept:'application/vnd.github.raw+json'}],
+                        [`https://raw.githubusercontent.com/${OWNER}/${REPO}/${BR}/${PTR}?t=${t}`, {}]]) {
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 9000);
+    try {
+      const r = await fetch(u, {cache:'no-store', credentials:'omit', headers:h, signal:ctl.signal});
+      if (r.ok) return await unseal(dk, await r.json());
+    } catch (e) { badTag ||= e.message === 'tag'; } finally { clearTimeout(tm); }
+  }
+  throw new Error(badTag ? 'tag' : 'ptr');
+}
+async function alive(c) {
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 9000);
+  try { const r = await fetch(c.u + '/ping', {cache:'no-store', signal:ctl.signal, credentials:'omit'}); return r.ok && (await r.text()).trim() === 'pa-ok'; }
+  catch (_) { return false; } finally { clearTimeout(tm); }
+}
+async function run() {
+  const dks = get(DK);
+  if (!dks) { $('s').textContent = 'กรุณาเปิดจากลิงก์ที่จอมส่งให้'; return; }
+  const pin = get(PIN);
+  if (!pin) { $('s').textContent = 'สวัสดีครับคุณพ่อ'; $('pin').hidden = false; return; }
+  $('s').textContent = 'กำลังเปิดประตู…';
+  $('d').textContent = '';
+  let p;
+  try { p = await getPtr(unb64(dks)); }
+  catch (e) {
+    $('s').textContent = e.message === 'tag' ? 'เปิดประตูด้วยลิงก์นี้ไม่ได้ กรุณาติดต่อจอม' : 'ยังต่อเน็ตไม่ได้ จะลองให้อีกครั้ง';
+    if (e.message !== 'tag') setTimeout(run, 8000);
+    return;
+  }
+  const c = (p.c || [])[0];
+  if (c && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(c.u) && keyPattern.test(c.k) && await alive(c)) {
+    $('s').textContent = 'กำลังเข้าแผงของคุณพ่อ…';
+    location.replace(c.u + '/?k=' + encodeURIComponent(c.k) + '&p=' + encodeURIComponent(pin));
+    return;
+  }
+  $('s').textContent = 'แผงยังไม่พร้อม';
+  $('d').textContent = 'ไม่ต้องกดอะไร จะลองให้อีกครั้งใน 10 วินาที';
+  setTimeout(run, 10000);
+}
+$('go').onclick = () => {
+  const v = $('pi').value.trim();
+  if (!/^\d{6}$/.test(v)) { $('s').textContent = 'กรุณาใส่รหัสให้ครบ 6 หลัก'; $('pi').focus(); return; }
+  set(PIN, v); $('pi').value = ''; $('pin').hidden = true; run();
+};
+$('pi').addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); });
+if (keyPattern.test(location.hash.slice(1))) set(DK, location.hash.slice(1));
+if (new URLSearchParams(location.search).get('repin') === '1') forget(PIN);
+run();
+</script>
+</body>
+</html>

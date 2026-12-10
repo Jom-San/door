@@ -7,8 +7,8 @@
 <meta name="robots" content="noindex,nofollow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com https://raw.githubusercontent.com https://*.trycloudflare.com; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#eaf7f3">
-<meta property="og:title" content="สติ · ของคุณพ่อ">
-<title>สติ · ของคุณพ่อ</title>
+<meta property="og:title" content="สติ · ผู้ช่วย">
+<title>สติ · ผู้ช่วย</title>
 <style>
 body{background:#f3faf8;color:#21403b;font:22px/1.6 -apple-system,"Sukhumvit Set",system-ui,sans-serif;margin:0;padding:32px 20px;text-align:center}
 main{max-width:28rem;margin:auto}.face{font-size:60px;line-height:1.2}
@@ -23,7 +23,7 @@ button{font:inherit;font-weight:600;background:#216253;color:#fff;border:0;borde
 <body>
 <main>
 <div class="face" aria-hidden="true">🚪</div>
-<h1>สติ · ของคุณพ่อ</h1>
+<h1>สติ · ผู้ช่วย</h1>
 <p id="s" role="status">กำลังเปิดประตู…</p>
 <div id="pin" hidden>
   <label for="pi">ใส่รหัส 6 หลัก</label>
@@ -82,7 +82,7 @@ async function run() {
   const dks = get(DK);
   if (!dks) { $('s').textContent = 'กรุณาเปิดจากลิงก์ที่จอมส่งให้'; return; }
   const pin = get(PIN);
-  if (!pin) { $('s').textContent = 'สวัสดีครับคุณพ่อ'; $('pin').hidden = false; return; }
+  if (!pin) { $('s').textContent = 'สวัสดีค่ะ ใส่รหัสเข้าใช้ได้เลยค่ะ'; $('pin').hidden = false; return; }
   $('s').textContent = 'กำลังเปิดประตู…';
   $('d').textContent = '';
   let p;
@@ -94,7 +94,7 @@ async function run() {
   }
   const c = (p.c || [])[0];
   if (c && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(c.u) && keyPattern.test(c.k) && await alive(c)) {
-    $('s').textContent = 'กำลังเข้าแผงของคุณพ่อ…';
+    $('s').textContent = 'กำลังเปิดแผง…';
     location.replace(c.u + '/?k=' + encodeURIComponent(c.k) + '&p=' + encodeURIComponent(pin));
     return;
   }

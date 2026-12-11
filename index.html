@@ -146,9 +146,8 @@ function minutesSince(t) {
 }
 
 function unavailableMessage(age) {
-  if (age === null) return 'ยังเข้าไม่ได้ทุกทาง และไม่แน่ใจว่า Mac ยังเปิดอยู่ไหม · ลองใช้เน็ตมือถือ หรือเปิดฮอตสปอตจากมือถือ แล้วเปิดลิงก์เดิมอีกครั้ง';
-  if (age <= 45) return 'Mac เปิดอยู่ปกติ แต่เน็ตที่ใช้อยู่นี้ปิดกั้นทางเข้าทุกทาง · ใช้เน็ตมือถือ หรือเปิดฮอตสปอตจากมือถือ แล้วเปิดลิงก์เดิมอีกครั้ง';
-  return 'Mac ไม่ส่งข่าวมา ' + Math.round(age) + ' นาทีแล้ว (อาจปิด หลับ หรือเน็ตบ้านหลุด) · ต้องมีคนที่บ้านดูเครื่อง';
+  if (age === null) return 'ยังเข้าแผงไม่ได้ทุกทาง และไม่ทราบว่ารายการทางเข้าอัปเดตเมื่อไหร่';
+  return 'ยังเข้าแผงไม่ได้ทุกทาง · รายการนี้อัปเดตล่าสุด ' + Math.round(age) + ' นาทีที่แล้ว ยังบอกไม่ได้ว่าติดที่ทางเข้าหรือการเชื่อมต่อ';
 }
 
 function firstSuccess(promises) {
@@ -163,9 +162,9 @@ function firstSuccess(promises) {
   });
 }
 
-function draw(cands, age) {
+function draw(cands) {
   const L = $('list'); L.textContent = '';
-  const failed = age !== null && age <= 45 ? 'เน็ตนี้เข้าไม่ได้' : 'Mac ไม่ตอบ';
+  const failed = 'ยังเข้าไม่ได้';
   return cands.map(c => {
     const row = document.createElement('div'); row.className = 'row';
     const dot = document.createElement('span'); dot.className = 'dot';
@@ -234,7 +233,7 @@ async function run() {
   // รายการเก่าไม่มี t: ใช้เวลาแก้ไฟล์แทน
   const publishedAge = minutesSince(p.t);
   const age = publishedAge === null ? minutesSince(modified) : publishedAge;
-  const update = draw(cands, age);
+  const update = draw(cands);
   const rounded = Math.round(age);
   const updated = age === null ? 'รายการทางเข้า: ไม่ทราบเวลาอัปเดต' :
     'รายการทางเข้าอัปเดตเมื่อ ' + (rounded < 1 ? 'ไม่ถึงนาทีก่อน' : rounded + ' นาทีก่อน');
